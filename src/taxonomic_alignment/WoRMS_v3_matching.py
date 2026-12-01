@@ -56,6 +56,8 @@ WORMS_HIGHER_CLASSIFICATION_RANKS = [
 
 # Parallel WoRMS classification fetches for higherClassification (I/O bound; cap limits API load).
 _HIGHER_CLASSIFICATION_MAX_WORKERS = 6
+# Save the higherClassification cache and log progress after this many fetches.
+_HIGHER_CLASSIFICATION_SAVE_EVERY = 50
 
 
 def _format_environment(record):
@@ -250,22 +252,27 @@ def _enrich_higher_classification_dataframes(source_df, target_dataframes, outpu
     if ids_to_fetch:
         logging.info(f"Fetching higherClassification for {len(ids_to_fetch)} uncached WoRMS taxa.")
 
+        def record_results(classification_results):
+            # Save as results arrive, so an interrupted run keeps what it already fetched.
+            nonlocal failed_count
+            for done, (scientific_name_id, value, request_failed) in enumerate(classification_results, start=1):
+                if request_failed:
+                    # Leave it out of the cache so the next run tries this AphiaID again.
+                    failed_count += 1
+                elif value is not None and str(value).strip():
+                    cache[scientific_name_id] = str(value).strip()
+                if done % _HIGHER_CLASSIFICATION_SAVE_EVERY == 0:
+                    _save_higher_classification_cache(output_dir, cache)
+                    logging.info(f"  ... higherClassification: {done}/{len(ids_to_fetch)} fetched.")
+
         if len(ids_to_fetch) == 1 or fetch_n_proc == 1:
-            classification_results = [
-                _get_higher_classification_worker(scientific_name_id) for scientific_name_id in ids_to_fetch
-            ]
+            record_results(map(_get_higher_classification_worker, ids_to_fetch))
         else:
             ctx = _get_mp_context()
             with ctx.Pool(processes=fetch_n_proc) as pool:
-                classification_results = pool.map(_get_higher_classification_worker, ids_to_fetch)
-
-        for scientific_name_id, value, request_failed in classification_results:
-            if request_failed:
-                # Leave it out of the cache so the next run tries this AphiaID again.
-                failed_count += 1
-                continue
-            if value is not None and str(value).strip():
-                cache[scientific_name_id] = str(value).strip()
+                # imap_unordered hands out one ID at a time, so one slow request does not
+                # hold back a whole chunk of IDs queued behind it.
+                record_results(pool.imap_unordered(_get_higher_classification_worker, ids_to_fetch))
 
         _save_higher_classification_cache(output_dir, cache)
 
