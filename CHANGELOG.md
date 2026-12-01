@@ -6,6 +6,10 @@ See [docs/RELEASING.md](docs/RELEASING.md) for how releases are made.
 
 ## [Unreleased]
 
+### Fixed
+- WoRMS matching now removes SILVA rank prefixes (`d__`, `p__`, ...) before looking names up, as GBIF matching already did. Before, every rank of a SILVA taxonomy string was sent as e.g. `d Bacteria` and nothing matched, so all 16S records became `incertae sedis`. PR2 organelle suffixes (`:nucl`, `:plas`, `:mito`, `:apic`) are removed and PR2 placeholder ranks (`Cryptophyta_X`, `Dinophyceae_XXX_sp.`) are skipped. `verbatimIdentification` is published unchanged.
+- The WoRMS `higherClassification` step saves its cache as results arrive and logs progress every 50 lookups. Before, it saved only after every lookup had returned and logged nothing meanwhile, so an interrupted run lost all of its lookups and a slow one looked frozen.
+
 ## [4.0.1] - 2026-11-24
 
 ### Fixed
