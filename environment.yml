@@ -10,7 +10,7 @@ dependencies:
   - pyworms
   - requests
   - multiprocess
-  - pygbif
+  - pygbif<=0.6.5
   - pytz
   - pyyaml
   - notebook
